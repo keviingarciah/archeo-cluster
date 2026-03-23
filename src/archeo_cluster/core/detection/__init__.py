@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from archeo_cluster.core.detection.calibration import (
+    CalibratedThresholds,
+    calibrate_from_sample,
+)
 from archeo_cluster.core.detection.contours import (
     draw_contours,
     filter_contours,
@@ -24,4 +28,7 @@ __all__ = [
     "calculate_centroid",
     "extract_features",
     "extract_features_batch",
+    # Calibration functions
+    "CalibratedThresholds",
+    "calibrate_from_sample",
 ]

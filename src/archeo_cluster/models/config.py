@@ -19,6 +19,12 @@ class DetectionConfig(BaseModel):
         hue_offset: Tolerance for hue channel in HSV color matching.
         saturation_offset: Tolerance for saturation channel in HSV.
         value_offset: Tolerance for value channel in HSV.
+        min_circularity: Minimum circularity ratio for shape filtering (0-1).
+        min_solidity: Minimum solidity ratio for shape filtering (0-1).
+        min_extent: Minimum extent ratio for shape filtering (0-1).
+        max_aspect_ratio: Maximum aspect ratio for shape filtering (>=1).
+        auto_calibrate: Enable automatic threshold calibration from detected objects.
+        calibration_percentile: Percentile for threshold calibration (0-50).
     """
 
     target_color: str = Field(default="#A98876", description="Target color in hex format")
@@ -26,7 +32,7 @@ class DetectionConfig(BaseModel):
         default=50, description="Minimum contour area in pixels"
     )
     max_area: Annotated[int, Field(ge=1)] = Field(
-        default=5000, description="Maximum contour area in pixels"
+        default=500000, description="Maximum contour area in pixels"
     )
     kernel_size: tuple[int, int] = Field(default=(5, 5), description="Morphological kernel size")
     hue_offset: Annotated[int, Field(ge=0, le=90)] = Field(
@@ -37,6 +43,26 @@ class DetectionConfig(BaseModel):
     )
     value_offset: Annotated[int, Field(ge=0, le=127)] = Field(
         default=50, description="Value tolerance for color matching"
+    )
+    # Shape filtering parameters
+    min_circularity: Annotated[float, Field(ge=0.0, le=1.0)] = Field(
+        default=0.0, description="Minimum circularity (0=irregular, 1=perfect circle)"
+    )
+    min_solidity: Annotated[float, Field(ge=0.0, le=1.0)] = Field(
+        default=0.0, description="Minimum solidity (area/convex_hull_area)"
+    )
+    min_extent: Annotated[float, Field(ge=0.0, le=1.0)] = Field(
+        default=0.0, description="Minimum extent (area/bounding_rect_area)"
+    )
+    max_aspect_ratio: Annotated[float, Field(ge=1.0)] = Field(
+        default=5.0, description="Maximum aspect ratio (width/height)"
+    )
+    # Auto-calibration
+    auto_calibrate: bool = Field(
+        default=False, description="Automatically calibrate thresholds from detected objects"
+    )
+    calibration_percentile: Annotated[float, Field(ge=0.0, le=50.0)] = Field(
+        default=10.0, description="Percentile for threshold calibration (lower = more filtering)"
     )
 
 

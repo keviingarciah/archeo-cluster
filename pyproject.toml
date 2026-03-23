@@ -1,6 +1,6 @@
 [project]
 name = "archeo-cluster"
-version = "0.1.0"
+version = "0.2.1"
 description = "Archaeological image analysis with OpenCV object detection and K-Means clustering for artifact classification"
 readme = "README.md"
 license = {file = "LICENSE"}

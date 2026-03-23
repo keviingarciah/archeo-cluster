@@ -181,3 +181,10 @@ tests/
 - **Linter**: ruff
 - **Type checker**: mypy (strict mode)
 - **Test framework**: pytest
+
+## Changelog Policy
+
+- **Every change MUST update CHANGELOG.md**: When implementing a new feature, bugfix, or any significant change, update the CHANGELOG.md file
+- **Version bumps**: Bugfixes increment the patch version (e.g., 0.1.0 → 0.1.1)
+- **Follow Keep a Changelog format**: Use Added/Changed/Deprecated/Removed/Fixed/Security sections as appropriate
+- **Update pyproject.toml version**: When releasing a new version, also update the version in pyproject.toml

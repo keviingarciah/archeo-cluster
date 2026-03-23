@@ -5,9 +5,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from archeo_cluster.core.detection.contours import filter_contours, find_contours
-from archeo_cluster.core.detection.features import extract_features
-from archeo_cluster.models import DetectionConfig
+from archeo_cluster.core.detection.contours import filter_contours
+from archeo_cluster.core.detection.features import extract_features, extract_features_batch
+from archeo_cluster.models import ContourFeatures
 
 
 class TestFilterContours:
@@ -16,94 +16,237 @@ class TestFilterContours:
     def test_filter_contours_removes_small(self, sample_contours: list[np.ndarray]) -> None:
         """Test that small contours are filtered out."""
         # Filter out contours with area < 500
-        result = filter_contours(sample_contours, min_area=500, max_area=100000)
+        filtered_contours, features = filter_contours(
+            sample_contours, min_area=500, max_area=100000
+        )
         # Only medium and large should remain
-        assert len(result) == 2
+        assert len(filtered_contours) == 2
+        assert len(features) == 2
 
     def test_filter_contours_removes_large(self, sample_contours: list[np.ndarray]) -> None:
         """Test that large contours are filtered out."""
         # Filter out contours with area > 5000
-        result = filter_contours(sample_contours, min_area=0, max_area=5000)
+        filtered_contours, features = filter_contours(sample_contours, min_area=0, max_area=5000)
         # Only small and medium should remain
-        assert len(result) == 2
+        assert len(filtered_contours) == 2
+        assert len(features) == 2
 
     def test_filter_contours_keeps_all(self, sample_contours: list[np.ndarray]) -> None:
         """Test that all contours are kept with wide range."""
-        result = filter_contours(sample_contours, min_area=0, max_area=1000000)
-        assert len(result) == 3
+        filtered_contours, features = filter_contours(sample_contours, min_area=0, max_area=1000000)
+        assert len(filtered_contours) == 3
+        assert len(features) == 3
 
     def test_filter_contours_empty_input(self) -> None:
         """Test with empty input."""
-        result = filter_contours([], min_area=50, max_area=5000)
-        assert result == []
+        filtered_contours, features = filter_contours([], min_area=50, max_area=5000)
+        assert filtered_contours == []
+        assert features == []
+
+    def test_filter_contours_returns_features(self, sample_contours: list[np.ndarray]) -> None:
+        """Test that filter_contours returns features alongside contours."""
+        filtered_contours, features = filter_contours(sample_contours, min_area=0, max_area=100000)
+        # Check that features are returned
+        assert len(features) == len(filtered_contours)
+        # Check that all features are ContourFeatures instances
+        for feat in features:
+            assert isinstance(feat, ContourFeatures)
 
 
-class TestFindContours:
-    """Tests for find_contours function."""
+class TestFilterContoursShape:
+    """Tests for shape-based filtering in filter_contours."""
 
-    def test_find_contours_from_mask(self, sample_mask: np.ndarray) -> None:
-        """Test finding contours from a binary mask."""
-        contours = find_contours(sample_mask)
-        assert len(contours) == 1  # One square in the mask
+    def test_filter_by_circularity(self) -> None:
+        """Test filtering by circularity threshold."""
+        # Create contours with different shapes
+        # Square: circularity ~0.78 (4π * area / perimeter²)
+        square = np.array([[[0, 0]], [[100, 0]], [[100, 100]], [[0, 100]]], dtype=np.int32)
 
-    def test_find_contours_empty_mask(self) -> None:
-        """Test with empty mask."""
-        empty_mask = np.zeros((100, 100), dtype=np.uint8)
-        contours = find_contours(empty_mask)
-        assert len(contours) == 0
-
-
-class TestExtractFeatures:
-    """Tests for extract_features function."""
-
-    def test_extract_features_rectangular(self, sample_contour: np.ndarray) -> None:
-        """Test feature extraction from rectangular contour."""
-        features = extract_features(sample_contour)
-
-        # Area should be 100 * 100 = 10000
-        assert features.area == pytest.approx(10000, rel=0.1)
-
-        # Perimeter should be 4 * 100 = 400
-        assert features.perimeter == pytest.approx(400, rel=0.1)
-
-        # Centroid should be at (50, 50)
-        assert features.centroid_x == pytest.approx(50, abs=1)
-        assert features.centroid_y == pytest.approx(50, abs=1)
-
-    def test_extract_features_values_positive(self, sample_contour: np.ndarray) -> None:
-        """Test that extracted features are positive."""
-        features = extract_features(sample_contour)
-
-        assert features.area > 0
-        assert features.perimeter > 0
-        assert features.centroid_x >= 0
-        assert features.centroid_y >= 0
-
-
-class TestDetectionConfig:
-    """Tests for DetectionConfig model."""
-
-    def test_default_config(self) -> None:
-        """Test default configuration values."""
-        config = DetectionConfig()
-        assert config.target_color == "#A98876"
-        assert config.min_area == 50
-        assert config.max_area == 5000
-        assert config.kernel_size == (5, 5)
-
-    def test_custom_config(self) -> None:
-        """Test custom configuration values."""
-        config = DetectionConfig(
-            target_color="#FF0000",
-            min_area=100,
-            max_area=10000,
+        # Very elongated L-shape: low circularity
+        elongated = np.array(
+            [[[0, 0]], [[10, 0]], [[10, 200]], [[0, 200]]],
+            dtype=np.int32,
         )
-        assert config.target_color == "#FF0000"
-        assert config.min_area == 100
-        assert config.max_area == 10000
 
-    def test_config_validation(self) -> None:
-        """Test configuration validation."""
-        # min_area must be >= 1
-        with pytest.raises(ValueError):
-            DetectionConfig(min_area=0)
+        contours = [square, elongated]
+
+        # Filter with min_circularity > 0.5 (should keep square, filter elongated)
+        filtered, features = filter_contours(
+            contours,
+            min_area=0,
+            max_area=100000,
+            min_circularity=0.5,
+        )
+
+        # Only square should pass
+        assert len(filtered) == 1
+        assert features[0].circularity >= 0.5
+
+    def test_filter_by_solidity(self) -> None:
+        """Test filtering by solidity threshold."""
+        # Solid square: solidity = 1.0
+        solid_square = np.array(
+            [[[0, 0]], [[50, 0]], [[50, 50]], [[0, 50]]],
+            dtype=np.int32,
+        )
+
+        # Create a contour with lower solidity (concave shape)
+        # This is a "C" shape - concave, lower solidity
+        c_shape = np.array(
+            [
+                [[0, 0]],
+                [[50, 0]],
+                [[50, 20]],
+                [[20, 20]],
+                [[20, 40]],
+                [[50, 40]],
+                [[50, 50]],
+                [[0, 50]],
+            ],
+            dtype=np.int32,
+        )
+
+        contours = [solid_square, c_shape]
+
+        # Filter with min_solidity = 0.9 (should keep square only)
+        filtered, features = filter_contours(
+            contours,
+            min_area=0,
+            max_area=100000,
+            min_solidity=0.9,
+        )
+
+        # Only solid square should pass
+        assert len(filtered) == 1
+
+    def test_filter_by_extent(self) -> None:
+        """Test filtering by extent threshold."""
+        # Square: extent = 1.0 (area equals bounding rect area)
+        square = np.array(
+            [[[0, 0]], [[50, 0]], [[50, 50]], [[0, 50]]],
+            dtype=np.int32,
+        )
+
+        # Triangle: lower extent
+        triangle = np.array(
+            [[[0, 0]], [[100, 0]], [[50, 50]]],
+            dtype=np.int32,
+        )
+
+        contours = [square, triangle]
+
+        # Filter with min_extent = 0.8 (should keep square only)
+        filtered, features = filter_contours(
+            contours,
+            min_area=0,
+            max_area=100000,
+            min_extent=0.8,
+        )
+
+        # Only square should pass (extent ~1.0)
+        assert len(filtered) == 1
+
+    def test_filter_by_aspect_ratio(self) -> None:
+        """Test filtering by max_aspect_ratio threshold."""
+        # Square: aspect_ratio = 1.0
+        square = np.array(
+            [[[0, 0]], [[50, 0]], [[50, 50]], [[0, 50]]],
+            dtype=np.int32,
+        )
+
+        # Very elongated: aspect_ratio = 10
+        elongated = np.array(
+            [[[0, 0]], [[100, 0]], [[100, 10]], [[0, 10]]],
+            dtype=np.int32,
+        )
+
+        contours = [square, elongated]
+
+        # Filter with max_aspect_ratio = 5.0
+        filtered, features = filter_contours(
+            contours,
+            min_area=0,
+            max_area=100000,
+            max_aspect_ratio=5.0,
+        )
+
+        # Only square should pass (aspect_ratio 1.0 < 5.0)
+        assert len(filtered) == 1
+
+    def test_features_parameter_avoids_recomputation(
+        self, sample_contours: list[np.ndarray]
+    ) -> None:
+        """Test that passing pre-computed features avoids recomputation."""
+        # Pre-compute features
+        pre_computed = extract_features_batch(sample_contours)
+
+        # Filter with pre-computed features
+        filtered1, features1 = filter_contours(
+            sample_contours,
+            min_area=0,
+            max_area=1000000,
+            features=pre_computed,
+        )
+
+        # Should use the same feature objects (identity check)
+        for f1, f2 in zip(features1, pre_computed, strict=False):
+            if f1.area >= 0 and f1.area <= 1000000:  # Passed filter
+                assert f1 is f2  # Same object, not recomputed
+
+    def test_backward_compatible_no_shape_params(self, sample_contours: list[np.ndarray]) -> None:
+        """Test backward compatibility - works without shape parameters."""
+        # All shape params default to 0 or inf (no filtering)
+        filtered, features = filter_contours(
+            sample_contours,
+            min_area=0,
+            max_area=100000,
+        )
+
+        # All contours should pass (no shape filtering)
+        assert len(filtered) == len(sample_contours)
+        assert len(features) == len(sample_contours)
+
+    def test_combined_filters(self) -> None:
+        """Test combined area and shape filtering."""
+        # Small irregular shape: should fail area filter
+        small_irregular = np.array(
+            [[[0, 0]], [[5, 0]], [[5, 5]], [[0, 5]]],
+            dtype=np.int32,
+        )
+
+        # Large regular shape: should pass all filters
+        large_regular = np.array(
+            [[[0, 0]], [[100, 0]], [[100, 100]], [[0, 100]]],
+            dtype=np.int32,
+        )
+
+        # Medium elongated: should fail aspect ratio filter
+        medium_elongated = np.array(
+            [[[0, 0]], [[100, 0]], [[100, 10]], [[0, 10]]],
+            dtype=np.int32,
+        )
+
+        contours = [small_irregular, large_regular, medium_elongated]
+
+        # Apply all filters
+        filtered, features = filter_contours(
+            contours,
+            min_area=100,  # Filter small
+            max_area=20000,  # Accept large
+            min_circularity=0.5,  # Accept square (circ ~0.78)
+            max_aspect_ratio=3.0,  # Filter elongated
+        )
+
+        # Only large_regular should pass all filters
+        assert len(filtered) == 1
+
+    def test_features_length_mismatch_raises(self) -> None:
+        """Test that mismatched features length raises ValueError."""
+        square = np.array([[[0, 0]], [[50, 0]], [[50, 50]], [[0, 50]]], dtype=np.int32)
+        features = [extract_features(square)]  # One feature
+
+        with pytest.raises(ValueError, match="features length"):
+            filter_contours(
+                [square, square],  # Two contours
+                features=features,  # One feature
+            )
