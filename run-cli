@@ -1,0 +1,7 @@
+#!/bin/bash
+# Archeo-Cluster CLI Launcher
+# Usage: ./run-cli [options]
+
+cd "$(dirname "$0")"
+export PYTHONPATH="${PYTHONPATH}:$(pwd)/src"
+uv run archeo-cluster "$@"
